@@ -63,7 +63,8 @@ impl TemplateApp {
     fn run_arg(&self, arg: &TemplateAppArg) -> anyhow::Result<TemplateArgRunCode> {
         match arg {
             // Check options
-            TemplateAppArg::Create(create) => { // Creates a new template from a file in local directory, in system files.
+            TemplateAppArg::Create(create) => {
+                // Creates a new template from a file in local directory, in system files.
                 let from = create;
                 let to = self.app_data_path(&from);
                 log::info!("Copying {from} -> {to}");
@@ -78,7 +79,8 @@ impl TemplateApp {
                     }
                 }
             }
-            TemplateAppArg::New(new) => { // Creates template from system files, in local directory.
+            TemplateAppArg::New(new) => {
+                // Creates template from system files, in local directory.
                 let template = new;
                 let new_template = self.app_data_path(&template);
                 log::info!("Creating {new_template}");

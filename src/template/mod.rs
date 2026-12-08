@@ -1,10 +1,10 @@
-use std::{fs::OpenOptions, io::{Read, Write}};
+use std::{fs::OpenOptions, io::Write};
 
 use serde::{Deserialize, Serialize};
 
 #[serde_with::serde_as]
 #[derive(Serialize, Deserialize)]
-#[serde(rename_all="snake_case")]
+#[serde(rename_all = "snake_case")]
 pub enum TemplateCommand {
     List(#[serde(default, skip_serializing_if = "Vec::is_empty")] Vec<TemplateCommand>),
     Dir {
@@ -23,7 +23,7 @@ pub enum TemplateCommand {
     Run {
         #[serde(rename = "#text")]
         cmd: String,
-    }
+    },
 }
 
 impl TemplateCommand {
@@ -39,7 +39,7 @@ impl TemplateCommand {
                     current_path
                 };
                 if std::fs::exists(&cloned).ok() != Some(true) {
-                    println!("Creating directory {}", cloned);
+                    log::info!("Creating directory {}", cloned);
                     std::fs::create_dir(&cloned)?;
                 }
                 for command in list {
@@ -50,13 +50,13 @@ impl TemplateCommand {
                 let mut path = current_path.clone();
                 path.push('/');
                 path.push_str(name);
-                println!("Creating file {}", path);
+                log::info!("Creating file {}", path);
                 let mut file = OpenOptions::new()
                     .create(true)
                     .read(true)
                     .write(true)
                     .open(path.clone())?;
-                println!("Created file {}", path);
+                log::info!("Created file {}", path);
                 file.write_fmt(format_args!("{data}"))?;
             }
             Self::List(list) => {
@@ -66,11 +66,11 @@ impl TemplateCommand {
             }
             Self::Run { cmd } => {
                 let splitted = cmd.split(' ').collect::<Vec<_>>();
-                println!("running {cmd}");
+                log::info!("running {cmd}");
                 let mut command = std::process::Command::new(splitted[0])
                     .args(&splitted[1..])
                     .spawn()?;
-                let out = command.wait()?;
+                let _out = command.wait()?;
             }
         }
         anyhow::Ok(())
@@ -78,18 +78,5 @@ impl TemplateCommand {
     pub fn run(&self) -> anyhow::Result<()> {
         let current_path = String::new();
         self.run_inner(&current_path)
-    }
-}
-
-/// [`TemplateFile`]'s are XML files which
-/// execute commands sequentially
-pub struct TemplateFile {
-    root: TemplateCommand,
-}
-
-impl TemplateFile {
-    pub fn from_reader(reader: impl Read) -> Self {
-        let root: TemplateCommand = serde_xml_rs::from_reader(reader).unwrap();
-        Self { root }
     }
 }
