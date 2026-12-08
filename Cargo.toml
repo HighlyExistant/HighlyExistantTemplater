@@ -1,0 +1,12 @@
+[package]
+name = "hetemp"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+serde-xml-rs = "0.8.2"
+serde_with = "3.25.0"
+[dependencies.serde]
+version = "1.0.229"
+features = ["derive"]
