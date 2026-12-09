@@ -27,6 +27,7 @@ int main() {
 </TemplateCommand>
 ``` 
 ## Creating new Directory
+The **name** attribute is the name of the directory being created, while any file you put inside, will correspond to a file inside the directory.
 ``` xml
 <TemplateCommand>
     <list>
@@ -50,6 +51,7 @@ int some_func();
 </TemplateCommand>
 ```
 ## Running a Command
+All commands run here, must be on path, or an error will pop up.
 ``` xml
 <?xml version="1.0" encoding="UTF-8"?>
 <TemplateCommand>
@@ -57,6 +59,26 @@ int some_func();
         <run>
             g++ ./src/main.cpp -o build/main.exe
         </run>
+    </list>
+</TemplateCommand>
+```
+## Adding User Options
+The **id** attribute can be used in any future `<file>` and `<run>` options, to paste user input in the text section by using the `@name_in_id` syntax.
+
+``` xml
+<?xml version="1.0" encoding="UTF-8"?>
+<TemplateCommand>
+    <list>
+        <list>
+            <option_any id="project_name" >
+                Here you put some stuff you want to say to the user.
+            </option_any>
+        </list>
+        <list>
+            <file name="file.txt" >
+                man put some template @project_name
+            </file>
+        </list>
     </list>
 </TemplateCommand>
 ```

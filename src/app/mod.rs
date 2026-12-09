@@ -9,6 +9,7 @@ pub enum TemplateArgRunCode {
 pub enum TemplateAppArg {
     New(String),
     Create(String),
+    NewLocal(String),
 }
 
 impl TemplateAppArg {
@@ -26,6 +27,12 @@ impl TemplateAppArg {
                     .ok_or(anyhow::Error::msg("Failed to find another argument"))?;
                 anyhow::Ok((Self::Create(argument.clone()), 2))
             }
+            "new_local" => {
+                let argument1 = args
+                    .get(1)
+                    .ok_or(anyhow::Error::msg("Failed to find another argument"))?;
+                anyhow::Ok((Self::NewLocal(argument1.clone()), 2))
+            }
             _ => Err(anyhow::Error::msg("wrong arg")),
         }
     }
@@ -41,6 +48,7 @@ impl TemplateApp {
     pub fn new() -> anyhow::Result<Self> {
         let app_data = Self::create_app_data_folder()?;
         let args = std::env::args().collect::<Vec<_>>();
+        
         let mut arguments = vec![];
         let mut i = 1;
         while i < args.len() {
@@ -80,11 +88,28 @@ impl TemplateApp {
                 }
             }
             TemplateAppArg::New(new) => {
-                // Creates template from system files, in local directory.
+                // Loads template from system files, in local directory.
                 let template = new;
                 let new_template = self.app_data_path(&template);
                 log::info!("Creating {new_template}");
                 let result = std::fs::read_to_string(new_template);
+                let command = match result {
+                    Ok(ok) => {
+                        log::info!("Succesfully created file with code {}", ok);
+                        ok
+                    }
+                    Err(err) => {
+                        log::error!("{}", err);
+                        return anyhow::Ok(TemplateArgRunCode::FileNotFound);
+                    }
+                };
+                let template: TemplateCommand = serde_xml_rs::from_str(&command).unwrap();
+                template.run()?;
+            }
+            TemplateAppArg::NewLocal(local) => {
+                // Loads template from system files, in local directory.
+                log::info!("Creating {local}");
+                let result = std::fs::read_to_string(local);
                 let command = match result {
                     Ok(ok) => {
                         log::info!("Succesfully created file with code {}", ok);
