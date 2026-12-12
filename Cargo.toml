@@ -14,3 +14,9 @@ serde_with = "3.25.0"
 [dependencies.serde]
 version = "1.0.229"
 features = ["derive"]
+
+[profile.release]
+strip = true
+opt-level = "z"
+lto = true
+codegen-units = 1

@@ -1,44 +1,78 @@
-use std::{collections::HashMap, fs::OpenOptions, io::Write};
+use std::{collections::{HashMap, HashSet}, fs::OpenOptions, io::Write};
 
 use serde::{Deserialize, Serialize};
 
-use crate::terminal::TerminalOption;
+use crate::terminal::{r#match::MatchOption, input::TerminalInput};
+
 #[derive(Debug, Clone)]
 pub struct TemplateRunState {
     user_variables: HashMap<String, String>,
+    user_booleans: HashSet<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MatchCase {
+    #[serde(rename = "@var")]
+    pub var: String,
+    #[serde(rename = "#text")]
+    pub text: String,
 }
 
 #[serde_with::serde_as]
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TemplateCommand {
-    List(#[serde(default, skip_serializing_if = "Vec::is_empty")] Vec<TemplateCommand>),
+    List {
+        #[serde(default, rename = "#content", skip_serializing_if = "Vec::is_empty")]
+        list: Vec<TemplateCommand>
+    },
     Dir {
+        #[serde(default, rename = "@dependency")]
+        dependency: Option<String>,
         #[serde(rename = "@name")]
         name: String,
+        #[serde(rename = "#content")]
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         list: Vec<TemplateCommand>,
     },
     #[serde(rename = "file")]
     File {
+        #[serde(default, rename = "@dependency")]
+        dependency: Option<String>,
         #[serde(rename = "@name")]
         name: String,
         #[serde(rename = "#text")]
         data: String,
     },
     Run {
+        #[serde(default, rename = "@dependency")]
+        dependency: Option<String>,
         #[serde(rename = "#text")]
         cmd: String,
     },
-    OptionAny {
+    Input {
+        #[serde(default, rename = "@dependency")]
+        dependency: Option<String>,
         #[serde(rename = "@id")]
         id: String,
         #[serde(rename = "#text")]
         text: String,
     },
+    Match {
+        #[serde(default, rename = "@dependency")]
+        dependency: Option<String>,
+        case: Vec<MatchCase>,
+    },
 }
 
 impl TemplateCommand {
+    fn has_dependency(dependency: &Option<String>, state: &TemplateRunState) -> bool {
+        if let Some(dependency) = &dependency {
+            state.user_booleans.contains(dependency)
+        } else {
+            true
+        }
+    }
     fn wildcard_text(state: &mut TemplateRunState, text: &mut String) {
         for (wildcard, change) in &state.user_variables {
             log::info!("changing @{wildcard} -> {change}");
@@ -47,7 +81,10 @@ impl TemplateCommand {
     }
     fn run_inner(&self, current_path: &String, state: &mut TemplateRunState) -> anyhow::Result<()> {
         match self {
-            Self::Dir { name, list } => {
+            Self::Dir { dependency, name, list } => {
+                if !Self::has_dependency(dependency, state) {
+                    return anyhow::Ok(());
+                }
                 log::info!("running dir template command");
                 let cloned = if current_path.is_empty() {
                     name.clone()
@@ -66,7 +103,10 @@ impl TemplateCommand {
                 }
                 log::info!("finished running dir template command");
             }
-            Self::File { name, data } => {
+            Self::File { dependency, name, data } => {
+                if !Self::has_dependency(dependency, state) {
+                    return anyhow::Ok(());
+                }
                 log::info!("running file template command");
                 let path = if current_path.is_empty() {
                     name.clone()
@@ -89,14 +129,17 @@ impl TemplateCommand {
                 file.write_fmt(format_args!("{data}"))?;
                 log::info!("finished running file template command");
             }
-            Self::List(list) => {
+            Self::List { list } => {
                 log::info!("running list template command");
                 for command in list {
                     command.run_inner(&current_path, state)?;
                 }
                 log::info!("finished running list dir template command");
             }
-            Self::Run { cmd } => {
+            Self::Run { dependency, cmd } => {
+                if !Self::has_dependency(dependency, state) {
+                    return anyhow::Ok(());
+                }
                 log::info!("running command template command");
                 let mut splitted = cmd.split(' ').map(Into::into).collect::<Vec<String>>();
                 for arg in &mut splitted {
@@ -124,14 +167,36 @@ impl TemplateCommand {
                     }
                 }
             }
-            Self::OptionAny { id, text } => {
+            Self::Input { dependency, id, text } => {
+                if !Self::has_dependency(dependency, state) {
+                    return anyhow::Ok(());
+                }
                 log::info!("running option any command template command");
-                let mut option = TerminalOption::new(text.clone());
+                let mut option = TerminalInput::new(text.clone());
                 option.run();
                 state
                     .user_variables
                     .insert(id.clone(), option.get_input().clone());
                 log::info!("finished running option any command template command");
+            }
+            Self::Match { dependency, case } => {
+                if !Self::has_dependency(dependency, state) {
+                    return anyhow::Ok(());
+                }
+                log::info!("running match command template command");
+                let vars = case.iter().map(|v|{
+                    v.var.clone()
+                }).collect::<Vec<_>>();
+                let cases = case.iter().map(|v|{
+                    v.text.clone()
+                }).collect::<Vec<_>>();
+                let mut option = MatchOption::new("choose".to_string(), vars, cases);
+                option.run();
+                state
+                    .user_booleans
+                    .insert(option.selected().unwrap());
+
+                log::info!("finished running match command template command");
             }
         }
         anyhow::Ok(())
@@ -139,6 +204,7 @@ impl TemplateCommand {
     pub fn run(&self) -> anyhow::Result<()> {
         let mut state = TemplateRunState {
             user_variables: HashMap::new(),
+            user_booleans: HashSet::new(),
         };
         let current_path = String::new();
         self.run_inner(&current_path, &mut state)
